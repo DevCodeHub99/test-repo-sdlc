@@ -7,15 +7,16 @@ import {
   createAuth,
   sessionsPlugin,
 } from '@custom-auth/core';
-import { getAppUrl, getAuthSecret } from '@/lib/env';
+import { getAllowedOrigins, getAppUrl, getAuthSecret } from '@/lib/env';
 
-export { getAppUrl, getAuthSecret };
+export { getAllowedOrigins, getAppUrl, getAuthSecret };
 
 export interface CreateConfiguredAuthOptions {
   adapter?: MemoryAdapter;
   emailAdapter?: ConsoleEmailAdapter;
   secret?: string;
   appUrl?: string;
+  allowedOrigins?: string[];
 }
 
 /**
@@ -54,6 +55,9 @@ export function createConfiguredAuth(options: CreateConfiguredAuthOptions = {}):
       sameSite: 'Lax',
       path: '/',
       omitTokenInResponse: true,
+    },
+    csrf: {
+      allowedOrigins: options.allowedOrigins ?? getAllowedOrigins(appUrl),
     },
     rateLimiter: new RateLimiter(new InMemoryRateLimitStore()),
     rateLimit: {

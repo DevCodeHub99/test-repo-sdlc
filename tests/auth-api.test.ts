@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { ConsoleEmailAdapter, MemoryAdapter } from '@custom-auth/core';
 import { withAuth } from '@custom-auth/nextjs';
-import { createConfiguredAuth } from '@/lib/auth';
+import { createConfiguredAuth, getAllowedOrigins, getAppUrl } from '@/lib/auth';
 import { validateRegisterInput } from '@/lib/validation';
 import { PUBLIC_PATHS } from '@/middleware';
 
@@ -337,5 +337,123 @@ describe('Auth Portal API & Middleware Integration (AC1-AC4)', () => {
     );
     expect(authDash.status).toBe(200);
     expect(authDash.headers.get('x-middleware-next')).toBe('1');
+  });
+
+  it('CSRF: resolves VERCEL_PROJECT_PRODUCTION_URL in production and allows production, branch, and deployment origins while rejecting untrusted origins', async () => {
+    const prevEnv = {
+      NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+      VERCEL_ENV: process.env.VERCEL_ENV,
+      VERCEL_URL: process.env.VERCEL_URL,
+      VERCEL_BRANCH_URL: process.env.VERCEL_BRANCH_URL,
+      VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    };
+
+    try {
+      delete process.env.NEXT_PUBLIC_APP_URL;
+      process.env.VERCEL_ENV = 'production';
+      process.env.VERCEL_URL = 'test-repo-sdlc-abc123-team.vercel.app';
+      process.env.VERCEL_BRANCH_URL = 'test-repo-sdlc-git-main-team.vercel.app';
+      process.env.VERCEL_PROJECT_PRODUCTION_URL = 'test-repo-sdlc.vercel.app';
+
+      expect(getAppUrl()).toBe('https://test-repo-sdlc.vercel.app');
+      expect(getAllowedOrigins()).toEqual([
+        'https://test-repo-sdlc.vercel.app',
+        'https://test-repo-sdlc-git-main-team.vercel.app',
+        'https://test-repo-sdlc-abc123-team.vercel.app',
+      ]);
+
+      const logs: string[] = [];
+      const auth = createConfiguredAuth({
+        secret: TEST_SECRET,
+        emailAdapter: new ConsoleEmailAdapter({
+          allowInProduction: true,
+          warnInProduction: false,
+          logger: (msg) => logs.push(msg),
+        }),
+      });
+
+      // Production domain request with X-Requested-With -> 201 and verification link uses production URL
+      const prodRegRes = await auth.handleRequest(
+        new Request('https://test-repo-sdlc.vercel.app/api/auth/register', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            origin: 'https://test-repo-sdlc.vercel.app',
+            'x-forwarded-for': '198.51.100.50',
+          },
+          body: JSON.stringify({
+            email: 'prod-user@example.com',
+            password: 'Password123!',
+          }),
+        })
+      );
+      expect(prodRegRes.status).toBe(201);
+      const verifyUrl = extractLinkFromLogs(logs, '/verify-email');
+      expect(verifyUrl.origin).toBe('https://test-repo-sdlc.vercel.app');
+
+      // Deployment-specific Vercel URL with X-CSRF-Protection -> passes CSRF (401 on bad creds, not 403 CSRF)
+      const deployOriginRes = await auth.handleRequest(
+        new Request('https://test-repo-sdlc-abc123-team.vercel.app/api/auth/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Protection': '1',
+            origin: 'https://test-repo-sdlc-abc123-team.vercel.app',
+            'x-forwarded-for': '198.51.100.51',
+          },
+          body: JSON.stringify({
+            email: 'prod-user@example.com',
+            password: 'WrongPassword123!',
+          }),
+        })
+      );
+      expect(deployOriginRes.status).toBe(401);
+
+      // Mismatched external origin -> 403 CSRF error even when custom header is set
+      const evilOriginRes = await auth.handleRequest(
+        new Request('https://test-repo-sdlc.vercel.app/api/auth/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            origin: 'https://evil.example.com',
+            'x-forwarded-for': '198.51.100.52',
+          },
+          body: JSON.stringify({
+            email: 'prod-user@example.com',
+            password: 'Password123!',
+          }),
+        })
+      );
+      expect(evilOriginRes.status).toBe(403);
+      expect(await evilOriginRes.json()).toEqual({
+        error: 'CSRF validation failed. Missing or mismatched origin / custom headers.',
+      });
+
+      // Missing origin/referer and custom headers -> 403 CSRF error
+      const missingHeadersRes = await auth.handleRequest(
+        new Request('https://test-repo-sdlc.vercel.app/api/auth/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': '198.51.100.53',
+          },
+          body: JSON.stringify({
+            email: 'prod-user@example.com',
+            password: 'Password123!',
+          }),
+        })
+      );
+      expect(missingHeadersRes.status).toBe(403);
+    } finally {
+      for (const [key, value] of Object.entries(prevEnv)) {
+        if (value === undefined) {
+          delete process.env[key];
+        } else {
+          process.env[key] = value;
+        }
+      }
+    }
   });
 });
