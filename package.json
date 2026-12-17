@@ -1,0 +1,47 @@
+{
+  "name": "test-repo-sdlc",
+  "version": "1.0.0",
+  "description": "Sandbox repository for Zyklabs SDLC 6-agent team pilot walkthrough",
+  "main": "index.js",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DevCodeHub99/test-repo-sdlc.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/DevCodeHub99/test-repo-sdlc/issues"
+  },
+  "homepage": "https://github.com/DevCodeHub99/test-repo-sdlc#readme",
+  "dependencies": {
+    "@custom-auth/core": "^1.1.0",
+    "@custom-auth/nextjs": "^1.1.0",
+    "@custom-auth/react": "^1.1.0",
+    "next": "^15.5.31",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "jsdom": "^29.1.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
