@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type AuditLogEntry, ConsoleEmailAdapter, MemoryAdapter } from '@custom-auth/core';
 import { withAuth } from '@custom-auth/nextjs';
 import { createConfiguredAuth, getAllowedOrigins, getAppUrl, getAuthSecret } from '@/lib/auth';
+import { maskAuditPii } from '@/lib/prisma';
 import { rbac } from '@/lib/rbac';
 import { validateRegisterInput } from '@/lib/validation';
 import middleware, { PUBLIC_PATHS } from '@/middleware';
@@ -596,5 +597,41 @@ describe('Auth Portal API & Middleware Integration (AC1-AC4)', () => {
         process.env.AUTH_SECRET = prevSecret;
       }
     }
+  });
+
+  it('preserves exact userId on audit events for per-user filtering while masking email PII', async () => {
+    const { auth, logs, auditEvents } = createTestHarness();
+
+    await auth.handleRequest(
+      makeJsonRequest('/api/auth/register', 'POST', {
+        email: 'audituser@example.com',
+        password: 'Password123!',
+      })
+    );
+    const verifyUrl = extractLinkFromLogs(logs, '/verify-email');
+    await auth.handleRequest(new Request(verifyUrl.toString(), { method: 'GET' }));
+
+    const loginRes = await auth.handleRequest(
+      makeJsonRequest('/api/auth/login', 'POST', {
+        email: 'audituser@example.com',
+        password: 'Password123!',
+      })
+    );
+    expect(loginRes.status).toBe(200);
+    const loginBody = (await loginRes.json()) as { user: { id: string } };
+
+    const loginAudit = auditEvents.find(
+      (entry) => entry.event === 'login' && entry.outcome === 'success'
+    );
+    expect(loginAudit).toBeDefined();
+    expect(loginAudit?.userId).toBe(loginBody.user.id);
+
+    const masked = maskAuditPii({
+      ...loginAudit!,
+      errorMessage: 'Failed for audituser@example.com',
+    });
+    expect(masked.userId).toBe(loginBody.user.id);
+    expect(masked.email).toBe('au***@example.com');
+    expect(masked.errorMessage).toBe('Failed for [redacted-email]');
   });
 });

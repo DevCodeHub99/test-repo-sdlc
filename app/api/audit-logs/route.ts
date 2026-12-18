@@ -32,14 +32,19 @@ export async function GET(req: Request): Promise<Response> {
   const canReadAll = rbac.hasPermission(session.user, 'read:audit:all');
   const prisma = getPrisma();
 
-  const auditLogs = await prisma.auditLog.findMany({
-    ...(canReadAll ? {} : { where: { userId: session.user.id } }),
-    orderBy: { createdAt: 'desc' },
-    take: 50,
-  });
+  try {
+    const auditLogs = await prisma.auditLog.findMany({
+      ...(canReadAll ? {} : { where: { userId: session.user.id } }),
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
 
-  return Response.json({
-    auditLogs,
-    scope: canReadAll ? 'all' : 'own',
-  });
+    return Response.json({
+      auditLogs,
+      scope: canReadAll ? 'all' : 'own',
+    });
+  } catch (err) {
+    console.error('[audit-logs] Failed to query audit logs:', err);
+    return Response.json({ error: 'Failed to load audit logs.' }, { status: 500 });
+  }
 }

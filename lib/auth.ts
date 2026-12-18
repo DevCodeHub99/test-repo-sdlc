@@ -18,7 +18,7 @@ import {
 } from '@custom-auth/core';
 import { PrismaAdapter } from '@custom-auth/prisma';
 import { getAllowedOrigins, getAppUrl, getAuthSecret, getSmtpConfig } from '@/lib/env';
-import { PrismaApiKeyStore, createPrismaAuditWriter, getPrisma } from '@/lib/prisma';
+import { PrismaApiKeyStore, createPrismaAuditWriter, getPrisma, maskAuditPii } from '@/lib/prisma';
 import { authorizeApiKeyScopes } from '@/lib/rbac';
 
 export { getAllowedOrigins, getAppUrl, getAuthSecret };
@@ -95,7 +95,8 @@ export function createConfiguredAuth(options: CreateConfiguredAuthOptions = {}):
   const adapter = options.adapter ?? resolveDatabaseAdapter();
   const emailAdapter = options.emailAdapter ?? resolveEmailAdapter();
   const apiKeyStore = options.apiKeyStore ?? resolveApiKeyStore();
-  const onAuditEvent = options.onAuditEvent ?? resolveAuditHandler();
+  const rawAuditHandler = options.onAuditEvent ?? resolveAuditHandler();
+  const onAuditEvent = (entry: AuditLogEntry) => rawAuditHandler(maskAuditPii(entry));
   const appUrl = options.appUrl ?? getAppUrl();
 
   return createAuth({
@@ -136,7 +137,7 @@ export function createConfiguredAuth(options: CreateConfiguredAuthOptions = {}):
           authorizeApiKeyScopes(session.user.role, requestedScopes),
       }),
       auditLogPlugin({
-        piiMode: 'masked',
+        piiMode: 'raw',
         onEvent: onAuditEvent,
       }),
     ],

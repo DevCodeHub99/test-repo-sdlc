@@ -99,18 +99,40 @@ export class PrismaApiKeyStore implements ApiKeyStore {
   }
 }
 
+function maskEmailAddress(email: string): string {
+  const atIdx = email.indexOf('@');
+  if (atIdx <= 0) return '***';
+  const local = email.slice(0, atIdx);
+  const domain = email.slice(atIdx + 1);
+  const visible = local.length > 2 ? local.slice(0, 2) : local.slice(0, 1);
+  return `${visible}***@${domain}`;
+}
+
+function redactEmailsInMessage(message: string): string {
+  return message.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[redacted-email]');
+}
+
+export function maskAuditPii(entry: AuditLogEntry): AuditLogEntry {
+  return {
+    ...entry,
+    ...(entry.email ? { email: maskEmailAddress(entry.email) } : {}),
+    ...(entry.errorMessage ? { errorMessage: redactEmailsInMessage(entry.errorMessage) } : {}),
+  };
+}
+
 export function createPrismaAuditWriter(prisma: PrismaClient): (entry: AuditLogEntry) => Promise<void> {
   return async (entry: AuditLogEntry) => {
+    const masked = maskAuditPii(entry);
     try {
       await prisma.auditLog.create({
         data: {
-          outcome: entry.outcome,
-          event: entry.event,
-          userId: entry.userId ?? null,
-          email: entry.email ?? null,
-          errorName: entry.errorName ?? null,
-          errorMessage: entry.errorMessage ?? null,
-          createdAt: new Date(entry.timestamp),
+          outcome: masked.outcome,
+          event: masked.event,
+          userId: masked.userId ?? null,
+          email: masked.email ?? null,
+          errorName: masked.errorName ?? null,
+          errorMessage: masked.errorMessage ?? null,
+          createdAt: new Date(masked.timestamp),
         },
       });
     } catch (err) {
