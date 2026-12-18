@@ -1,16 +1,18 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { ConsoleEmailAdapter, MemoryAdapter } from '@custom-auth/core';
+import { type AuditLogEntry, ConsoleEmailAdapter, MemoryAdapter } from '@custom-auth/core';
 import { withAuth } from '@custom-auth/nextjs';
-import { createConfiguredAuth, getAllowedOrigins, getAppUrl } from '@/lib/auth';
+import { createConfiguredAuth, getAllowedOrigins, getAppUrl, getAuthSecret } from '@/lib/auth';
+import { rbac } from '@/lib/rbac';
 import { validateRegisterInput } from '@/lib/validation';
-import { PUBLIC_PATHS } from '@/middleware';
+import middleware, { PUBLIC_PATHS } from '@/middleware';
 
 const TEST_SECRET = 'test-secret-key-for-vitest-at-least-32-characters-long';
 const TEST_APP_URL = 'http://localhost:3000';
 
 function createTestHarness() {
   const logs: string[] = [];
+  const auditEvents: AuditLogEntry[] = [];
   const adapter = new MemoryAdapter({ allowInProduction: true, warnInProduction: false });
   const emailAdapter = new ConsoleEmailAdapter({
     allowInProduction: true,
@@ -20,10 +22,13 @@ function createTestHarness() {
   const auth = createConfiguredAuth({
     adapter,
     emailAdapter,
+    onAuditEvent: (entry) => {
+      auditEvents.push(entry);
+    },
     secret: TEST_SECRET,
     appUrl: TEST_APP_URL,
   });
-  return { auth, adapter, logs };
+  return { auth, adapter, logs, auditEvents };
 }
 
 function extractLinkFromLogs(logs: string[], pathSegment: string): URL {
@@ -453,6 +458,142 @@ describe('Auth Portal API & Middleware Integration (AC1-AC4)', () => {
         } else {
           process.env[key] = value;
         }
+      }
+    }
+  });
+
+  it('Passwordless: supports Magic Link and Email OTP sign-in flows and rejects reused tokens/codes', async () => {
+    const { auth, logs, auditEvents } = createTestHarness();
+
+    // 1. Magic Link request + verify
+    const mlReq = await auth.handleRequest(
+      makeJsonRequest('/api/auth/magic-link', 'POST', {
+        email: 'magic@example.com',
+        callbackUrl: `${TEST_APP_URL}/magic-link`,
+      })
+    );
+    expect(mlReq.status).toBe(200);
+
+    const magicUrl = extractLinkFromLogs(logs, '/magic-link');
+    const mlToken = magicUrl.searchParams.get('token')!;
+    const mlEmail = magicUrl.searchParams.get('email')!;
+    expect(mlToken).toBeTruthy();
+
+    const mlVerify = await auth.handleRequest(
+      makeJsonRequest(
+        `/api/auth/magic-link/verify?token=${encodeURIComponent(mlToken)}&email=${encodeURIComponent(mlEmail)}`,
+        'GET'
+      )
+    );
+    expect(mlVerify.status).toBe(200);
+    expect(extractCookieValue(mlVerify.headers.get('set-cookie'))).toBeTruthy();
+
+    // Reuse must fail
+    const mlReuse = await auth.handleRequest(
+      makeJsonRequest(
+        `/api/auth/magic-link/verify?token=${encodeURIComponent(mlToken)}&email=${encodeURIComponent(mlEmail)}`,
+        'GET'
+      )
+    );
+    expect(mlReuse.ok).toBe(false);
+
+    // 2. Email OTP request + verify
+    const otpReq = await auth.handleRequest(
+      makeJsonRequest('/api/auth/otp', 'POST', { email: 'otp@example.com' })
+    );
+    expect(otpReq.status).toBe(200);
+
+    const otpLine = logs.find((line) => /\b\d{6}\b/.test(line));
+    const otpCode = otpLine?.match(/\b(\d{6})\b/)?.[1];
+    expect(otpCode).toBeTruthy();
+
+    const otpVerify = await auth.handleRequest(
+      makeJsonRequest('/api/auth/otp/verify', 'POST', {
+        email: 'otp@example.com',
+        code: otpCode,
+      })
+    );
+    expect(otpVerify.status).toBe(200);
+    expect(extractCookieValue(otpVerify.headers.get('set-cookie'))).toBeTruthy();
+
+    // Audit log plugin captured masked events
+    expect(auditEvents.some((e) => e.event === 'magic-link-verify' && e.outcome === 'success')).toBe(true);
+    expect(auditEvents.some((e) => e.event === 'otp-verify' && e.outcome === 'success')).toBe(true);
+    expect(auditEvents.every((e) => !e.email || e.email.includes('***'))).toBe(true);
+  });
+
+  it('Plugins & RBAC: creates/lists/revokes scoped API keys and enforces role permissions', async () => {
+    const { auth, logs } = createTestHarness();
+
+    await auth.handleRequest(
+      makeJsonRequest('/api/auth/register', 'POST', {
+        email: 'apikeys@example.com',
+        password: 'Password123!',
+      })
+    );
+    const verifyUrl = extractLinkFromLogs(logs, '/verify-email');
+    await auth.handleRequest(
+      makeJsonRequest(`/api/auth/verify-email?${verifyUrl.searchParams.toString()}`, 'GET')
+    );
+
+    const loginRes = await auth.handleRequest(
+      makeJsonRequest('/api/auth/login', 'POST', {
+        email: 'apikeys@example.com',
+        password: 'Password123!',
+      })
+    );
+    const cookie = extractCookieValue(loginRes.headers.get('set-cookie'))!;
+
+    // Standard user requesting admin:access scope gets only permitted scopes
+    const createKeyRes = await auth.handleRequest(
+      makeJsonRequest(
+        '/api/auth/api-keys',
+        'POST',
+        { name: 'CLI Key', scopes: ['read:profile', 'admin:access'], expiresInDays: 30 },
+        cookie
+      )
+    );
+    expect(createKeyRes.status).toBe(201);
+    const created = (await createKeyRes.json()) as {
+      key: string;
+      apiKey: { id: string; scopes: string[] };
+    };
+    expect(created.key).toMatch(/^ca_live_/);
+    expect(created.apiKey.scopes).toEqual(['read:profile']);
+
+    const listKeysRes = await auth.handleRequest(
+      makeJsonRequest('/api/auth/api-keys', 'GET', undefined, cookie)
+    );
+    expect(listKeysRes.status).toBe(200);
+    const listed = (await listKeysRes.json()) as { apiKeys: Array<{ id: string }> };
+    expect(listed.apiKeys.length).toBe(1);
+
+    const delKeyRes = await auth.handleRequest(
+      makeJsonRequest(`/api/auth/api-keys/${created.apiKey.id}`, 'DELETE', undefined, cookie)
+    );
+    expect(delKeyRes.status).toBe(200);
+
+    // RBAC check
+    expect(rbac.hasPermission({ id: '1', email: 'u@e.com', role: 'user' }, 'read:audit:all')).toBe(false);
+    expect(rbac.hasPermission({ id: '2', email: 'a@e.com', role: 'admin' }, 'read:audit:all')).toBe(true);
+  });
+
+  it('BL-1: fails fast in production when AUTH_SECRET is missing or weak', async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.AUTH_SECRET;
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+      delete process.env.AUTH_SECRET;
+
+      expect(() => getAuthSecret({ required: true })).toThrow(/AUTH_SECRET/i);
+      const res = await middleware(new Request(`${TEST_APP_URL}/dashboard`));
+      expect(res.status).toBe(500);
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+      if (prevSecret === undefined) {
+        delete process.env.AUTH_SECRET;
+      } else {
+        process.env.AUTH_SECRET = prevSecret;
       }
     }
   });

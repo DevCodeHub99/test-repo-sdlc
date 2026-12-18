@@ -5,11 +5,13 @@
   "main": "index.js",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "prisma generate",
+    "db:push": "prisma db push"
   },
   "repository": {
     "type": "git",
@@ -24,10 +26,14 @@
   },
   "homepage": "https://github.com/DevCodeHub99/test-repo-sdlc#readme",
   "dependencies": {
+    "@custom-auth/adapter-nodemailer": "^1.1.0",
     "@custom-auth/core": "^1.1.0",
     "@custom-auth/nextjs": "^1.1.0",
+    "@custom-auth/prisma": "^1.1.0",
     "@custom-auth/react": "^1.1.0",
+    "@prisma/client": "^6.19.3",
     "next": "^15.5.31",
+    "nodemailer": "^10.6.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -35,12 +41,14 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
     "jsdom": "^29.1.1",
+    "prisma": "^6.19.3",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   }

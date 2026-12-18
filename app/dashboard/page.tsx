@@ -3,12 +3,18 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
-import { useAuth, useSessions, useSignOut, type SessionInfo } from '@custom-auth/react';
+import { useAuth, useSessions, useSignOut, type SessionInfo, type User } from '@custom-auth/react';
+import { ApiKeysCard } from '@/components/ApiKeysCard';
+import { AuditLogCard } from '@/components/AuditLogCard';
 import { AuthShell } from '@/components/AuthShell';
+import { SecuritySettingsCard } from '@/components/SecuritySettingsCard';
+import { rbac } from '@/lib/rbac';
+
+type DashboardUser = User & { mfaEnabled?: boolean };
 
 export default function DashboardPage() {
   const router = useRouter();
-  const { user, isLoading: authLoading, refresh } = useAuth();
+  const { user, isLoading: authLoading, refresh } = useAuth<DashboardUser>();
   const {
     listSessions,
     revokeSession,
@@ -117,6 +123,8 @@ export default function DashboardPage() {
     );
   }
 
+  const isAdmin = rbac.hasPermission(user, 'admin:access');
+
   return (
     <AuthShell>
       <div className="dashboard-stack">
@@ -155,7 +163,9 @@ export default function DashboardPage() {
             </div>
             <div className="kv-item">
               <dt>Role</dt>
-              <dd>{user.role}</dd>
+              <dd>
+                <span className={isAdmin ? 'badge badge-success' : 'badge'}>{user.role}</span>
+              </dd>
             </div>
             <div className="kv-item">
               <dt>User ID</dt>
@@ -163,6 +173,10 @@ export default function DashboardPage() {
             </div>
           </dl>
         </section>
+
+        <SecuritySettingsCard mfaEnabled={user.mfaEnabled} />
+
+        <ApiKeysCard userRole={user.role} />
 
         <section className="card" aria-labelledby="sessions-heading">
           <div className="card-header">
@@ -239,6 +253,8 @@ export default function DashboardPage() {
             </ul>
           )}
         </section>
+
+        <AuditLogCard />
       </div>
     </AuthShell>
   );
