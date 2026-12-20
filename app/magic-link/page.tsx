@@ -5,6 +5,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@custom-auth/react';
 import { AuthShell } from '@/components/AuthShell';
+import { Button, buttonClasses } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { Alert, Skeleton } from '@/components/ui/states';
 
 type MagicState = 'loading' | 'success' | 'error';
 
@@ -89,43 +92,52 @@ function MagicLinkContent() {
   }, [hasParams, verifyMagicLink, router]);
 
   return (
-    <section className="auth-card" aria-labelledby="magic-link-heading">
-      <h1 id="magic-link-heading">Magic link sign in</h1>
-      {state === 'loading' ? (
-        <p className="subtitle" role="status">
-          {message}
-        </p>
-      ) : null}
+    <Card aria-labelledby="magic-link-heading">
+      <CardHeader className="pb-3">
+        <div className="space-y-1">
+          <h1 id="magic-link-heading" className="text-xl font-semibold tracking-tight text-foreground">
+            Magic link sign in
+          </h1>
+          <CardDescription>
+            Confirming your one-time sign-in link.
+          </CardDescription>
+        </div>
+      </CardHeader>
 
-      {state === 'success' ? (
-        <>
-          <div className="alert alert-success" role="status">
-            {message}
+      <CardContent className="space-y-4">
+        {state === 'loading' ? (
+          <div className="space-y-3" role="status">
+            <p className="text-sm text-muted">{message}</p>
+            <Skeleton className="h-10 w-full" />
           </div>
-          <Link href="/dashboard" className="btn btn-primary">
-            Continue to dashboard
-          </Link>
-        </>
-      ) : null}
+        ) : null}
 
-      {state === 'error' ? (
-        <>
-          <div className="alert alert-error" role="alert">
-            {message}
-          </div>
-          <div className="cta-row">
-            {hasParams ? (
-              <button type="button" className="btn btn-secondary" onClick={handleRetry}>
-                Retry verification
-              </button>
-            ) : null}
-            <Link href="/login" className="btn btn-secondary">
-              Back to sign in
+        {state === 'success' ? (
+          <>
+            <Alert variant="success">{message}</Alert>
+            <Link href="/dashboard" className={buttonClasses({ variant: 'primary', className: 'w-full' })}>
+              Continue to dashboard
             </Link>
-          </div>
-        </>
-      ) : null}
-    </section>
+          </>
+        ) : null}
+
+        {state === 'error' ? (
+          <>
+            <Alert variant="error">{message}</Alert>
+            <div className="flex flex-wrap gap-2">
+              {hasParams ? (
+                <Button type="button" variant="secondary" onClick={handleRetry}>
+                  Retry verification
+                </Button>
+              ) : null}
+              <Link href="/login" className={buttonClasses({ variant: 'primary' })}>
+                Back to sign in
+              </Link>
+            </div>
+          </>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -134,10 +146,14 @@ export default function MagicLinkPage() {
     <AuthShell>
       <Suspense
         fallback={
-          <section className="auth-card">
-            <h1>Magic link sign in</h1>
-            <p className="subtitle">Loading sign-in verification…</p>
-          </section>
+          <Card>
+            <CardHeader>
+              <CardDescription>Loading sign-in verification…</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="h-10 w-full" />
+            </CardContent>
+          </Card>
         }
       >
         <MagicLinkContent />
