@@ -1,8 +1,13 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@custom-auth/react';
+import HomePage from '@/app/page';
 import RegisterPage from '@/app/register/page';
 import LoginPage from '@/app/login/page';
+import { ThemeProvider } from '@/components/ThemeProvider';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { CopyButton } from '@/components/ui/copy-button';
+import { OtpInput } from '@/components/ui/otp-input';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -22,6 +27,19 @@ beforeEach(() => {
       })
     )
   );
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
 });
 
 describe('Auth Portal UI Accessibility & Validation', () => {
@@ -44,7 +62,6 @@ describe('Auth Portal UI Accessibility & Validation', () => {
     expect(passwordInput).toHaveAttribute('type', 'text');
     expect(toggleBtn).toHaveAttribute('aria-pressed', 'true');
 
-    // Submit empty form -> shows field errors
     fireEvent.click(screen.getByRole('button', { name: /create account/i }));
     await waitFor(() => {
       expect(screen.getByText(/email address is required/i)).toBeInTheDocument();
@@ -70,10 +87,74 @@ describe('Auth Portal UI Accessibility & Validation', () => {
     expect(screen.getByRole('tab', { name: /password/i })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: /sign in with a passkey/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: /magic link/i }));
-    expect(screen.getByRole('button', { name: /send magic link/i })).toBeInTheDocument();
+    const magicTab = screen.getByRole('tab', { name: /magic link/i });
+    fireEvent.mouseDown(magicTab);
+    fireEvent.click(magicTab);
+    expect(await screen.findByRole('button', { name: /send magic link/i })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: /email code/i }));
-    expect(screen.getByRole('button', { name: /send 6-digit code/i })).toBeInTheDocument();
+    const otpTab = screen.getByRole('tab', { name: /email code/i });
+    fireEvent.mouseDown(otpTab);
+    fireEvent.click(otpTab);
+    expect(await screen.findByRole('button', { name: /send 6-digit code/i })).toBeInTheDocument();
+  });
+
+  it('renders landing page with capabilities, security practices, and navigation links', () => {
+    render(
+      <ThemeProvider>
+        <AuthProvider apiBaseUrl="/api/auth" tokenStorage="cookie">
+          <HomePage />
+        </AuthProvider>
+      </ThemeProvider>
+    );
+
+    expect(
+      screen.getByRole('heading', { name: /identity & access control built for modern web apps/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /authentication & access modules/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /built-in security defaults/i })).toBeInTheDocument();
+  });
+
+  it('supports light/dark theme switching via ThemeToggle', () => {
+    render(
+      <ThemeProvider>
+        <ThemeToggle />
+      </ThemeProvider>
+    );
+
+    const darkBtn = screen.getByRole('button', { name: /dark theme/i });
+    fireEvent.click(darkBtn);
+    expect(darkBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    const lightBtn = screen.getByRole('button', { name: /light theme/i });
+    fireEvent.click(lightBtn);
+    expect(lightBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('supports 6-digit paste in OtpInput and clipboard feedback in CopyButton', async () => {
+    const handleOtpChange = vi.fn();
+    render(<OtpInput value="" onChange={handleOtpChange} />);
+
+    const firstDigit = screen.getByLabelText(/digit 1 of 6/i);
+    fireEvent.paste(firstDigit, {
+      clipboardData: {
+        getData: () => '482910',
+      },
+    });
+    expect(handleOtpChange).toHaveBeenCalledWith('482910');
+
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(<CopyButton value="SECRET123" label="Copy key" />);
+    fireEvent.click(screen.getByRole('button', { name: /copy key/i }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('SECRET123');
+      expect(screen.getByText(/copied/i)).toBeInTheDocument();
+    });
   });
 });

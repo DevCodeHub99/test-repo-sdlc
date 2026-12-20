@@ -4,6 +4,9 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { AuthShell } from '@/components/AuthShell';
+import { Button, buttonClasses } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
+import { Alert, Skeleton } from '@/components/ui/states';
 
 type VerifyState = 'loading' | 'success' | 'error';
 
@@ -78,43 +81,52 @@ function VerifyEmailContent() {
   }, [hasParams, verifyEmailRequest]);
 
   return (
-    <section className="auth-card" aria-labelledby="verify-heading">
-      <h1 id="verify-heading">Email verification</h1>
-      {state === 'loading' ? (
-        <p className="subtitle" role="status">
-          {message}
-        </p>
-      ) : null}
+    <Card aria-labelledby="verify-heading">
+      <CardHeader className="pb-3">
+        <div className="space-y-1">
+          <h1 id="verify-heading" className="text-xl font-semibold tracking-tight text-foreground">
+            Email verification
+          </h1>
+          <CardDescription>
+            Confirming your account email address.
+          </CardDescription>
+        </div>
+      </CardHeader>
 
-      {state === 'success' ? (
-        <>
-          <div className="alert alert-success" role="status">
-            {message}
+      <CardContent className="space-y-4">
+        {state === 'loading' ? (
+          <div className="space-y-3" role="status">
+            <p className="text-sm text-muted">{message}</p>
+            <Skeleton className="h-10 w-full" />
           </div>
-          <Link href="/login" className="btn btn-primary">
-            Continue to sign in
-          </Link>
-        </>
-      ) : null}
+        ) : null}
 
-      {state === 'error' ? (
-        <>
-          <div className="alert alert-error" role="alert">
-            {message}
-          </div>
-          <div className="cta-row">
-            {token && email ? (
-              <button type="button" className="btn btn-secondary" onClick={handleRetry}>
-                Retry verification
-              </button>
-            ) : null}
-            <Link href="/register" className="btn btn-secondary">
-              Back to register
+        {state === 'success' ? (
+          <>
+            <Alert variant="success">{message}</Alert>
+            <Link href="/login" className={buttonClasses({ variant: 'primary', className: 'w-full' })}>
+              Continue to sign in
             </Link>
-          </div>
-        </>
-      ) : null}
-    </section>
+          </>
+        ) : null}
+
+        {state === 'error' ? (
+          <>
+            <Alert variant="error">{message}</Alert>
+            <div className="flex flex-wrap gap-2">
+              {token && email ? (
+                <Button type="button" variant="secondary" onClick={handleRetry}>
+                  Retry verification
+                </Button>
+              ) : null}
+              <Link href="/register" className={buttonClasses({ variant: 'secondary' })}>
+                Back to register
+              </Link>
+            </div>
+          </>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -123,10 +135,14 @@ export default function VerifyEmailPage() {
     <AuthShell>
       <Suspense
         fallback={
-          <section className="auth-card">
-            <h1>Email verification</h1>
-            <p className="subtitle">Loading verification details…</p>
-          </section>
+          <Card>
+            <CardHeader>
+              <CardDescription>Loading verification details…</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Skeleton className="h-10 w-full" />
+            </CardContent>
+          </Card>
         }
       >
         <VerifyEmailContent />

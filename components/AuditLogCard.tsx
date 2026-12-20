@@ -1,6 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Activity, RefreshCw } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states';
 
 interface AuditLogItem {
   id: string;
@@ -10,6 +16,45 @@ interface AuditLogItem {
   errorMessage: string | null;
   createdAt: string;
 }
+
+const COLUMNS: Array<DataTableColumn<AuditLogItem>> = [
+  {
+    key: 'time',
+    header: 'Time',
+    className: 'whitespace-nowrap text-xs text-muted',
+    render: (entry) => new Date(entry.createdAt).toLocaleString(),
+  },
+  {
+    key: 'event',
+    header: 'Event',
+    render: (entry) => (
+      <code className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
+        {entry.event}
+      </code>
+    ),
+  },
+  {
+    key: 'outcome',
+    header: 'Outcome',
+    render: (entry) => (
+      <Badge variant={entry.outcome === 'success' ? 'success' : 'danger'}>
+        {entry.outcome}
+      </Badge>
+    ),
+  },
+  {
+    key: 'email',
+    header: 'Account',
+    className: 'font-mono text-xs text-muted',
+    render: (entry) => entry.email ?? '—',
+  },
+  {
+    key: 'details',
+    header: 'Details',
+    className: 'text-xs text-muted',
+    render: (entry) => entry.errorMessage ?? '—',
+  },
+];
 
 export function AuditLogCard() {
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
@@ -69,75 +114,64 @@ export function AuditLogCard() {
   }, []);
 
   return (
-    <section className="card" aria-labelledby="audit-heading">
-      <div className="card-header">
-        <div>
-          <h2 id="audit-heading">
-            Audit log{' '}
-            <span className="badge">{scope === 'all' ? 'All users (Admin)' : 'Your account'}</span>
-          </h2>
-          <p className="subtitle" style={{ marginBottom: 0 }}>
-            Recent authentication events with masked PII.
-          </p>
+    <Card aria-labelledby="audit-heading">
+      <CardHeader>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle id="audit-heading" className="flex items-center gap-2">
+              <Activity className="h-4 w-4 text-accent" aria-hidden="true" />
+              <span>Audit log</span>
+            </CardTitle>
+            <Badge variant={scope === 'all' ? 'info' : 'default'}>
+              {scope === 'all' ? 'All users (Admin)' : 'Your account'}
+            </Badge>
+          </div>
+          <CardDescription>
+            Recent authentication events with masked email PII.
+          </CardDescription>
         </div>
-        <button
+        <Button
           type="button"
-          className="btn btn-secondary"
+          variant="secondary"
+          size="sm"
           disabled={loading}
           onClick={() => void loadLogs()}
         >
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
           Refresh
-        </button>
-      </div>
+        </Button>
+      </CardHeader>
 
-      {error ? (
-        <div className="alert alert-error" role="alert">
-          {error}
-        </div>
-      ) : null}
+      <CardContent className="space-y-4">
+        {error ? (
+          <ErrorState
+            title="Unable to load audit logs"
+            message={error}
+            onRetry={() => void loadLogs()}
+          />
+        ) : null}
 
-      {loading ? (
-        <p className="subtitle" role="status">
-          Loading audit events…
-        </p>
-      ) : logs.length === 0 ? (
-        <p className="subtitle">No audit events recorded yet.</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="audit-table">
-            <thead>
-              <tr>
-                <th>Time</th>
-                <th>Event</th>
-                <th>Outcome</th>
-                <th>Account</th>
-                <th>Details</th>
-              </tr>
-            </thead>
-            <tbody>
-              {logs.map((entry) => (
-                <tr key={entry.id}>
-                  <td>{new Date(entry.createdAt).toLocaleString()}</td>
-                  <td>
-                    <code>{entry.event}</code>
-                  </td>
-                  <td>
-                    <span
-                      className={
-                        entry.outcome === 'success' ? 'badge badge-success' : 'badge badge-danger'
-                      }
-                    >
-                      {entry.outcome}
-                    </span>
-                  </td>
-                  <td>{entry.email ?? '—'}</td>
-                  <td>{entry.errorMessage ?? '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </section>
+        {loading ? (
+          <div className="space-y-2" role="status" aria-label="Loading audit events">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        ) : logs.length === 0 ? (
+          <EmptyState
+            icon={<Activity className="h-5 w-5" aria-hidden="true" />}
+            title="No audit events recorded yet"
+            description="Sign-in, passkey, MFA, and API key events will appear here."
+          />
+        ) : (
+          <DataTable
+            caption="Authentication audit log"
+            columns={COLUMNS}
+            rows={logs}
+            getRowKey={(row) => row.id}
+          />
+        )}
+      </CardContent>
+    </Card>
   );
 }
