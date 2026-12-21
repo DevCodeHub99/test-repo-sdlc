@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@custom-auth/react';
 import HomePage from '@/app/page';
@@ -98,14 +98,16 @@ describe('Auth Portal UI Accessibility & Validation', () => {
     expect(await screen.findByRole('button', { name: /send 6-digit code/i })).toBeInTheDocument();
   });
 
-  it('renders landing page with capabilities, security practices, and navigation links', () => {
-    render(
-      <ThemeProvider>
-        <AuthProvider apiBaseUrl="/api/auth" tokenStorage="cookie">
-          <HomePage />
-        </AuthProvider>
-      </ThemeProvider>
-    );
+  it('renders landing page with capabilities, security practices, and navigation links', async () => {
+    await act(async () => {
+      render(
+        <ThemeProvider>
+          <AuthProvider apiBaseUrl="/api/auth" tokenStorage="cookie">
+            <HomePage />
+          </AuthProvider>
+        </ThemeProvider>
+      );
+    });
 
     expect(
       screen.getByRole('heading', { name: /identity & access control built for modern web apps/i })

@@ -103,18 +103,18 @@ export default function HomePage() {
       </a>
 
       <header className="sticky top-0 z-30 border-b border-border bg-surface/90 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground no-underline"
+            className="inline-flex shrink-0 items-center gap-2 text-sm font-semibold tracking-tight text-foreground no-underline"
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
               <ShieldCheck className="h-4 w-4" aria-hidden="true" />
             </span>
-            <span>Auth Portal</span>
+            <span className="whitespace-nowrap">Auth Portal</span>
           </Link>
 
-          <nav aria-label="Primary" className="flex items-center gap-3 sm:gap-5">
+          <nav aria-label="Primary" className="flex items-center gap-2 sm:gap-5">
             <a
               href="#capabilities"
               className="hidden text-sm text-muted transition-colors hover:text-foreground sm:inline"
@@ -165,16 +165,16 @@ export default function HomePage() {
             {/* Product UI preview composition */}
             <div className="lg:col-span-6" aria-hidden="true">
               <div className="rounded-xl border border-border bg-surface p-5 shadow-md">
-                <div className="flex items-center justify-between border-b border-border pb-3.5">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2.5 w-2.5 rounded-full bg-border-strong" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-border-strong" />
-                    <span className="h-2.5 w-2.5 rounded-full bg-border-strong" />
-                    <span className="ml-2 font-mono text-xs text-subtle">
+                <div className="flex items-center justify-between gap-2 border-b border-border pb-3.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-border-strong" />
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-border-strong" />
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-border-strong" />
+                    <span className="ml-1 truncate font-mono text-xs text-subtle">
                       /dashboard · Security Workspace
                     </span>
                   </div>
-                  <Badge variant="success">MFA Active</Badge>
+                  <Badge variant="success" className="shrink-0">MFA Active</Badge>
                 </div>
 
                 <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg border border-border bg-surface-muted p-1 text-center text-xs font-medium">

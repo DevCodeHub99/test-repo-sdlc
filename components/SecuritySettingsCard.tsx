@@ -357,7 +357,7 @@ export function SecuritySettingsCard({ mfaEnabled }: { mfaEnabled?: boolean }) {
                       {setupData.secret}
                     </code>
                     <CopyButton value={setupData.secret} label="Copy key" />
-                    {setupData.otpauthUrl ? (
+                    {setupData.otpauthUrl?.startsWith('otpauth://') ? (
                       <a
                         href={setupData.otpauthUrl}
                         className={buttonClasses({ variant: 'outline', size: 'sm' })}
