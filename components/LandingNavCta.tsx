@@ -19,7 +19,14 @@ export function LandingNavCta() {
 
   return (
     <div className="flex items-center gap-2">
-      <Link href="/login" className={buttonClasses({ variant: 'ghost', size: 'sm' })}>
+      <Link
+        href="/login"
+        className={buttonClasses({
+          variant: 'ghost',
+          size: 'sm',
+          className: 'hidden sm:inline-flex',
+        })}
+      >
         Sign in
       </Link>
       <Link href="/register" className={buttonClasses({ variant: 'primary', size: 'sm' })}>
